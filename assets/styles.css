@@ -413,8 +413,7 @@ a:focus-visible {
   font-weight: 700;
 }
 
-.location-list,
-.modality-list {
+.location-list {
   margin-bottom: 0.8rem;
   color: var(--dark-gray);
   font-size: 0.9rem;
@@ -593,8 +592,7 @@ a:focus-visible {
   text-align: center;
 }
 
-.location-list,
-.modality-list {
+.location-list {
   text-align: center;
 }
 
