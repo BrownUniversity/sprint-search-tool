@@ -3,6 +3,10 @@ const INITIAL_BATCH_SIZE = 30;
 const BATCH_SIZE = 30;
 const MAX_VISIBLE_TAGS = 10;
 
+// Location values used only for filtering. Cards omit them, so
+// "Atlanta, Georgia, United States" displays as "Atlanta, Georgia".
+const FILTER_ONLY_LOCATIONS = new Set(["united states", "non-united states"]);
+
 const state = {
   directory: null,
   search: "",
@@ -445,19 +449,17 @@ function createOpportunityCard(opportunity) {
 
   body.append(title, organization);
 
-  if (opportunity.locations.length > 0) {
+  // Country-group tags are filter options only; cards show the place itself.
+  // Modality is likewise a filter only and never appears on cards.
+  const displayLocations = opportunity.locations.filter(
+    location => !FILTER_ONLY_LOCATIONS.has(normalizeText(location))
+  );
+
+  if (displayLocations.length > 0) {
     const locations = document.createElement("p");
     locations.className = "location-list";
-    locations.textContent = `Location: ${opportunity.locations.join(", ")}`;
+    locations.textContent = `Location: ${displayLocations.join(", ")}`;
     body.append(locations);
-  }
-
-  if (opportunity.modalities.length > 0) {
-    const modalities = document.createElement("p");
-    modalities.className = "modality-list";
-    modalities.textContent =
-      `Modality: ${opportunity.modalities.join(", ")}`;
-    body.append(modalities);
   }
 
   const tags = uniqueCaseInsensitive([
