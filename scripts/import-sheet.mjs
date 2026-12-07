@@ -15,28 +15,35 @@ const SHEET_ID = "1ks63ew54RtEUyghnSu4DJIZTxqrikgkldc32qbmToyo";
 
 // Tabs are addressed by gid (the number after "gid=" in the tab's URL), so
 // renaming a tab is safe but deleting and recreating one requires updating
-// its gid here.
-const SHEET_GIDS = {
-  opportunities: "0",
-  stagingOpportunities: "1009897759",
-  programs: "716082224",
-  settings: "1917967801"
+// its gid here. The names label errors in the publication report.
+const SHEET_TABS = {
+  production: {
+    opportunities: { name: "Opportunities", gid: "0" },
+    programs: { name: "Programs", gid: "716082224" },
+    settings: { name: "Settings", gid: "1917967801" }
+  },
+  // `npm run import:staging` builds the staging preview entirely from its
+  // own tabs, so any change can be previewed before it reaches the live site.
+  staging: {
+    opportunities: { name: "Staging", gid: "1009897759" },
+    programs: { name: "Staging Programs", gid: "1197296639" },
+    settings: { name: "Staging Settings", gid: "1058255931" }
+  }
 };
 
-// `npm run import:staging` builds the staging preview from the Staging tab.
-// Programs and Settings are shared with the live site.
 const isStaging = process.argv.includes("--staging");
-const OPPORTUNITIES_TAB = isStaging ? "Staging" : "Opportunities";
+const TABS = SHEET_TABS[isStaging ? "staging" : "production"];
+const OPPORTUNITIES_TAB = TABS.opportunities.name;
+const PROGRAMS_TAB = TABS.programs.name;
+const SETTINGS_TAB = TABS.settings.name;
 const DATA_DIR = isStaging ? "data/staging" : "data";
 const DIRECTORY_PATH = `${DATA_DIR}/directory.json`;
 const REPORT_PATH = `${DATA_DIR}/publication-report.md`;
 
 const urls = {
-  opportunities: sheetCsvUrl(
-    isStaging ? SHEET_GIDS.stagingOpportunities : SHEET_GIDS.opportunities
-  ),
-  programs: sheetCsvUrl(SHEET_GIDS.programs),
-  settings: sheetCsvUrl(SHEET_GIDS.settings)
+  opportunities: sheetCsvUrl(TABS.opportunities.gid),
+  programs: sheetCsvUrl(TABS.programs.gid),
+  settings: sheetCsvUrl(TABS.settings.gid)
 };
 
 const errors = [];
@@ -49,8 +56,8 @@ try {
     settingsRows
   ] = await Promise.all([
     fetchSheet(urls.opportunities, OPPORTUNITIES_TAB),
-    fetchSheet(urls.programs, "Programs"),
-    fetchSheet(urls.settings, "Settings")
+    fetchSheet(urls.programs, PROGRAMS_TAB),
+    fetchSheet(urls.settings, SETTINGS_TAB)
   ]);
 
   requireHeaders(OPPORTUNITIES_TAB, opportunityRows, [
@@ -66,14 +73,15 @@ try {
     "Modality"
   ]);
 
-  requireHeaders("Programs", programRows, [
+  requireHeaders(PROGRAMS_TAB, programRows, [
     "Program ID",
     "Program Name",
     "Main Color",
-    "Program Link"
+    "Program Link",
+    "Display in Filter"
   ]);
 
-  requireHeaders("Settings", settingsRows, [
+  requireHeaders(SETTINGS_TAB, settingsRows, [
     "Key",
     "Value"
   ]);
@@ -85,13 +93,18 @@ try {
 
   validateProgramUsage(opportunities, programs);
 
+  // While a coming-soon message is set, opportunities are still validated but
+  // left out of the published data, so they cannot be read before launch.
+  const publishedOpportunities =
+    settings.comingSoonMessage ? [] : opportunities;
+
   const output = {
     generatedAt: new Date().toISOString(),
     environment: isStaging ? "staging" : "production",
     source: "SPRINT Opportunity Directory Source",
-    opportunityCount: opportunities.length,
+    opportunityCount: publishedOpportunities.length,
     settings,
-    opportunities,
+    opportunities: publishedOpportunities,
     programs
   };
 
@@ -109,7 +122,14 @@ try {
       "utf8"
     );
 
-    printSummary(opportunities.length);
+    printSummary(publishedOpportunities.length);
+
+    if (settings.comingSoonMessage) {
+      console.log(
+        `coming_soon_message is set: ${opportunities.length} opportunities ` +
+          "were validated but not published."
+      );
+    }
   }
 } catch (error) {
   errors.push({
@@ -155,7 +175,7 @@ async function fetchSheet(url, sheetName) {
     throw new Error(
       `${sheetName} could not be downloaded: HTTP ${response.status}. ` +
         "Check that the spreadsheet is shared as \"Anyone with the link\" " +
-        "and that the tab's gid in SHEET_GIDS is current."
+        "and that the tab's gid in SHEET_TABS is current."
     );
   }
 
@@ -208,11 +228,15 @@ function requireHeaders(sheetName, rows, requiredHeaders) {
 
 function parseSettings(rows) {
   const values = new Map();
-  const supportedKeys = new Set([
+  const requiredKeys = [
     "cycle_name",
     "program_overview_label",
     "program_overview_url"
-  ]);
+  ];
+  // When coming_soon_message has a value, the site shows only that message:
+  // no opportunities, search, or filters.
+  const optionalKeys = ["coming_soon_message"];
+  const supportedKeys = new Set([...requiredKeys, ...optionalKeys]);
 
   rows.forEach((row, index) => {
     const rowNumber = index + 2;
@@ -225,7 +249,7 @@ function parseSettings(rows) {
 
     if (!key) {
       addError(
-        "Settings",
+        SETTINGS_TAB,
         rowNumber,
         "Key",
         "A setting key is required."
@@ -235,7 +259,7 @@ function parseSettings(rows) {
 
     if (values.has(key)) {
       addError(
-        "Settings",
+        SETTINGS_TAB,
         rowNumber,
         "Key",
         `Duplicate setting key "${key}".`
@@ -245,7 +269,7 @@ function parseSettings(rows) {
 
     if (!supportedKeys.has(key)) {
       addWarning(
-        "Settings",
+        SETTINGS_TAB,
         rowNumber,
         "Key",
         `Unrecognized setting key "${key}".`
@@ -255,10 +279,10 @@ function parseSettings(rows) {
     values.set(key, value);
   });
 
-  for (const requiredKey of supportedKeys) {
+  for (const requiredKey of requiredKeys) {
     if (!values.get(requiredKey)) {
       addError(
-        "Settings",
+        SETTINGS_TAB,
         null,
         "Value",
         `Required setting "${requiredKey}" is missing or blank.`
@@ -274,7 +298,7 @@ function parseSettings(rows) {
     !isHttpsUrl(programOverviewUrl)
   ) {
     addError(
-      "Settings",
+      SETTINGS_TAB,
       null,
       "Value",
       "The program_overview_url setting must use HTTPS."
@@ -285,7 +309,8 @@ function parseSettings(rows) {
     cycleName: values.get("cycle_name") || "",
     programOverviewLabel:
       values.get("program_overview_label") || "",
-    programOverviewUrl
+    programOverviewUrl,
+    comingSoonMessage: values.get("coming_soon_message") || ""
   };
 }
 
@@ -299,17 +324,22 @@ function parsePrograms(rows) {
     const name = clean(row["Program Name"]);
     const mainColor = clean(row["Main Color"]).toUpperCase();
     const url = clean(row["Program Link"]);
+    // Blank means Yes. "No" keeps a program's cards on the site but leaves
+    // it out of the Program filter, e.g. for programs advertised by one card.
+    const displayInFilterValue = clean(row["Display in Filter"]);
+    const displayInFilter =
+      !displayInFilterValue || parseBoolean(displayInFilterValue);
 
     if (!id && !name) {
       return;
     }
 
-    requiredValue("Programs", rowNumber, "Program ID", id);
-    requiredValue("Programs", rowNumber, "Program Name", name);
+    requiredValue(PROGRAMS_TAB, rowNumber, "Program ID", id);
+    requiredValue(PROGRAMS_TAB, rowNumber, "Program Name", name);
 
     if (ids.has(id)) {
       addError(
-        "Programs",
+        PROGRAMS_TAB,
         rowNumber,
         "Program ID",
         `Duplicate Program ID "${id}".`
@@ -320,7 +350,7 @@ function parsePrograms(rows) {
 
     if (!isHexColor(mainColor)) {
       addError(
-        "Programs",
+        PROGRAMS_TAB,
         rowNumber,
         "Main Color",
         `Expected a six-digit hex color; received "${mainColor}".`
@@ -329,7 +359,7 @@ function parsePrograms(rows) {
 
     if (url && !isHttpsUrl(url)) {
       addError(
-        "Programs",
+        PROGRAMS_TAB,
         rowNumber,
         "Program Link",
         "Program links must use HTTPS."
@@ -340,12 +370,13 @@ function parsePrograms(rows) {
       id,
       name,
       mainColor,
-      url
+      url,
+      displayInFilter
     });
   });
 
   if (programs.length === 0) {
-    addError("Programs", null, null, "No programs were found.");
+    addError(PROGRAMS_TAB, null, null, "No programs were found.");
   }
 
   return programs;
@@ -473,11 +504,11 @@ function validateProgramUsage(opportunities, programs) {
   for (const program of programs) {
     if (!usedProgramIds.has(program.id)) {
       addWarning(
-        "Programs",
+        PROGRAMS_TAB,
         null,
         "Program ID",
         `Program "${program.name}" has no published opportunities ` +
-          "and will not appear as a filter."
+          "and will not appear on the site."
       );
     }
   }

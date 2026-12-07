@@ -35,7 +35,11 @@ const elements = {
   intro: document.querySelector("#intro"),
   cycleLabel: document.querySelector("#cycle-label"),
   programOverview: document.querySelector("#program-overview"),
-  programOverviewLink: document.querySelector("#program-overview-link")
+  programOverviewLink: document.querySelector("#program-overview-link"),
+  comingSoon: document.querySelector("#coming-soon"),
+  comingSoonMessage: document.querySelector("#coming-soon-message"),
+  searchPanel: document.querySelector("#search-panel"),
+  resultsSection: document.querySelector("#results-section")
 };
 
 initialize();
@@ -54,6 +58,12 @@ async function initialize() {
 
     applySettings();
     markStaging();
+
+    if (state.directory.settings?.comingSoonMessage) {
+      showComingSoon(state.directory.settings.comingSoonMessage);
+      return;
+    }
+
     buildFilters();
     applyFilters();
 
@@ -91,6 +101,16 @@ function applySettings() {
       settings.programOverviewUrl;
     elements.programOverview.hidden = false;
   }
+}
+
+// The coming_soon_message setting replaces search and results with a notice,
+// e.g. "Summer 2027 opportunities will be available Tuesday, December 8th".
+function showComingSoon(message) {
+  elements.comingSoonMessage.textContent = message;
+  elements.comingSoon.hidden = false;
+  elements.searchPanel.hidden = true;
+  elements.resultsSection.hidden = true;
+  elements.intro.hidden = true;
 }
 
 function attachStaticListeners() {
@@ -169,8 +189,11 @@ function buildFilters() {
     opportunities.map(opportunity => opportunity.programId)
   );
 
-  const usedPrograms = programs
+  // Programs marked "Display in Filter: No" keep their cards but get no
+  // Program filter option.
+  const filterPrograms = programs
     .filter(program => usedProgramIds.has(program.id))
+    .filter(program => program.displayInFilter !== false)
     .sort((left, right) => compareText(left.name, right.name));
 
   const fields = uniqueSorted(
@@ -187,7 +210,7 @@ function buildFilters() {
 
   renderFilterOptions(
     "program",
-    usedPrograms.map(program => ({
+    filterPrograms.map(program => ({
       value: program.id,
       label: program.name
     }))

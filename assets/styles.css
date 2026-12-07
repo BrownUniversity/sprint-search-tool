@@ -101,10 +101,30 @@ h1 {
   font-size: 1.08rem;
 }
 
+.coming-soon,
 .search-panel,
 .results-section {
   width: min(calc(100% - 2.5rem), var(--content-width));
   margin-inline: auto;
+}
+
+.coming-soon {
+  position: relative;
+  margin-top: -1rem;
+  margin-bottom: 3rem;
+  padding: 2rem 1.25rem;
+  text-align: center;
+  background: var(--white);
+  border: 1px solid var(--medium-gray);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.coming-soon p {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.25rem, 2.5vw, 1.6rem);
+  line-height: 1.3;
 }
 
 .search-panel {
@@ -506,6 +526,7 @@ a:focus-visible {
     padding: 2rem 1rem 2.5rem;
   }
 
+  .coming-soon,
   .search-panel,
   .results-section {
     width: min(calc(100% - 2rem), var(--content-width));
