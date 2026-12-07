@@ -224,6 +224,19 @@ a:focus-visible {
   outline-offset: 3px;
 }
 
+/*
+ * The blue ring is too faint on colored backgrounds, so use a color that
+ * already contrasts with them: white on the red header, and the
+ * auto-picked text color on program headers.
+ */
+.directory__header a:focus-visible {
+  outline-color: var(--white);
+}
+
+.program-link:focus-visible {
+  outline-color: currentcolor;
+}
+
 .filter-count:not(:empty) {
   display: inline-grid;
   min-width: 1.45rem;
@@ -263,6 +276,13 @@ a:focus-visible {
   align-items: flex-start;
   padding: 0.45rem;
   border-radius: 0.3rem;
+}
+
+.filter-option--divider {
+  padding-top: 0.6rem;
+  margin-top: 0.3rem;
+  border-top: 1px solid var(--medium-gray);
+  border-radius: 0;
 }
 
 .filter-option:hover {

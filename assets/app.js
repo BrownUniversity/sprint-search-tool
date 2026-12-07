@@ -5,7 +5,9 @@ const MAX_VISIBLE_TAGS = 10;
 
 // Location values used only for filtering. Cards omit them, so
 // "Atlanta, Georgia, United States" displays as "Atlanta, Georgia".
-const FILTER_ONLY_LOCATIONS = new Set(["united states", "non-united states"]);
+// They are listed first, in this order, in the Location filter.
+const REGION_ORDER = ["united states", "non-united states"];
+const FILTER_ONLY_LOCATIONS = new Set(REGION_ORDER);
 
 const state = {
   directory: null,
@@ -224,10 +226,27 @@ function buildFilters() {
   if (locations.length > 0) {
     elements.locationFilter.hidden = false;
 
-    renderFilterOptions(
-      "location",
-      locations.map(location => ({ value: location, label: location }))
+    // "United States" / "Non-United States" come first, followed by a
+    // divider and the cities, states, and countries.
+    const regions = locations
+      .filter(location => FILTER_ONLY_LOCATIONS.has(normalizeText(location)))
+      .sort(
+        (left, right) =>
+          REGION_ORDER.indexOf(normalizeText(left)) -
+          REGION_ORDER.indexOf(normalizeText(right))
+      );
+    const places = locations.filter(
+      location => !FILTER_ONLY_LOCATIONS.has(normalizeText(location))
     );
+
+    renderFilterOptions("location", [
+      ...regions.map(location => ({ value: location, label: location })),
+      ...places.map((location, index) => ({
+        value: location,
+        label: location,
+        dividerBefore: index === 0 && regions.length > 0
+      }))
+    ]);
   }
 
   if (modalities.length > 0) {
@@ -262,6 +281,7 @@ function renderFilterOptions(type, options) {
   options.forEach((option, index) => {
     const label = document.createElement("label");
     label.className = "filter-option";
+    label.classList.toggle("filter-option--divider", Boolean(option.dividerBefore));
 
     const input = document.createElement("input");
     input.type = "checkbox";
@@ -635,12 +655,26 @@ function readableTextColor(hexColor) {
     return "#ffffff";
   }
 
-  const red = Number.parseInt(color.slice(0, 2), 16);
-  const green = Number.parseInt(color.slice(2, 4), 16);
-  const blue = Number.parseInt(color.slice(4, 6), 16);
+  // Pick the text color with the higher WCAG contrast. If neither white
+  // nor #1b1b1b reaches 4.5:1, black always does.
+  const background = relativeLuminance(color);
+  const whiteContrast = 1.05 / (background + 0.05);
+  const darkContrast = (background + 0.05) / (relativeLuminance("1b1b1b") + 0.05);
 
-  const luminance =
-    (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+  if (whiteContrast >= darkContrast) {
+    return whiteContrast >= 4.5 ? "#ffffff" : "#000000";
+  }
 
-  return luminance > 0.58 ? "#1b1b1b" : "#ffffff";
+  return darkContrast >= 4.5 ? "#1b1b1b" : "#000000";
+}
+
+function relativeLuminance(hex) {
+  const [red, green, blue] = [0, 2, 4].map(start => {
+    const channel = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
+    return channel <= 0.04045
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
