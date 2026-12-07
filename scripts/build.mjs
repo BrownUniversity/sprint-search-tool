@@ -20,7 +20,7 @@ const STAGING_REPORT = "data/staging/publication-report.md";
 
 const STAGING_BANNER = `<div class="staging-banner" role="note">
     <strong>Staging preview.</strong>
-    This page shows the Staging tab, not the live directory.
+    This page shows the staging tabs, not the live directory.
     <a href="../">View the live site</a>
   </div>`;
 
@@ -98,7 +98,7 @@ async function buildStagingErrorPage(reportFile) {
   <main class="staging-errors">
     <h1>The staging preview could not be built</h1>
     <p>
-      Fix the issues below in the Staging tab. The live site is not affected.
+      Fix the issues below in the staging tabs. The live site is not affected.
       This page updates on the next publish, within about ten minutes.
     </p>
 ${reportToHtml(report)}
